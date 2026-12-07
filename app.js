@@ -499,11 +499,14 @@
   function renderCollections() {
     const pending = pendingInstallments().sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.number - b.number);
     const total = pending.reduce((sum, item) => sum + dueLeft(item), 0);
-    const overdue = pending.filter(item => item.dueDate < todayKey()).reduce((sum, item) => sum + dueLeft(item), 0);
-    const next = pending.find(item => item.dueDate >= todayKey()) || pending[0];
+    const overdueItems = pending.filter(item => item.dueDate < todayKey());
+    const upcoming = pending.filter(item => item.dueDate >= todayKey());
+    const overdue = overdueItems.reduce((sum, item) => sum + dueLeft(item), 0);
+    const next = upcoming[0];
     return `${pageHeading('Cobros', `${pending.length} cuotas pendientes`, `<span class="date-pill">${money(total)} por cobrar</span>`)}
       <section class="summary-grid collections-summary"><article class="summary-card receivable"><span class="label">Total pendiente</span><span class="amount">${money(total)}</span></article><article class="summary-card payable"><span class="label">Total vencido</span><span class="amount">${money(overdue)}</span></article><article class="summary-card future"><span class="label">Próximo cobro</span><span class="amount">${next ? money(dueLeft(next)) : money(0)}</span><span class="hint">${next ? formatDate(next.dueDate, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin cobros próximos'}</span></article></section>
-      ${pending.length ? `<div class="list">${pending.map(item => renderInstallmentCard(item)).join('')}</div>` : emptyState('✓', 'Todo al día', 'No quedan cuotas pendientes de cobro.')}`;
+      <section class="section"><div class="section-head"><h3>Vencidos sin cobrar · ${overdueItems.length}</h3></div>${overdueItems.length ? `<div class="list">${overdueItems.map(item => renderInstallmentCard(item)).join('')}</div>` : '<p class="subtle">No hay cuotas vencidas pendientes de cobro.</p>'}</section>
+      <section class="section"><div class="section-head"><h3>Próximos cobros</h3></div>${upcoming.length ? `<div class="list">${upcoming.map(item => renderInstallmentCard(item)).join('')}</div>` : '<p class="subtle">No hay cobros futuros programados.</p>'}</section>`;
   }
 
   function calendarEvents() {
@@ -700,16 +703,16 @@
   }
 
   function renderFinancingMonths(records) {
-    const overview=window.FinancingOverview.build(records,todayKey(),F,data.cardPayments);
+    const overview=window.FinancingOverview.build(records,todayKey(),F,data.cardPayments,data.ownFinancings);
     const current=todayKey().slice(0,7),now=parseDate(todayKey());
     const next=dateKey(new Date(now.getFullYear(),now.getMonth()+1,1)).slice(0,7);
     const monthName=month=>formatDate(month+'-01',{month:'long'});
     const monthLabel=month=>formatDate(month+'-01',{month:'long',year:'numeric'});
     const group=overview.months.find(item=>item.month===financingMonth)||{items:[],total:0};
-    const selectedRows=group.items.filter(row=>row.kind==='due');
+    const selectedRows=group.items.filter(row=>row.kind==='due'||row.kind==='own-due');
     const includedIds=new Set(selectedRows.map(row=>row.financingId));
     records.filter(financing=>financing.received!==false&&!F.isMonthly(financing)&&financingBalance(financing)<=0.005&&financing.nextPaymentDate?.slice(0,7)===financingMonth&&!includedIds.has(financing.id)).forEach(financing=>selectedRows.push({kind:'due',financingId:financing.id,label:financing.card||'Financiación',date:financing.nextPaymentDate,number:null,count:null,amount:0,originalAmount:Number(financing.totalToRepay)||0,paidAmount:Number(financing.paid)||0}));
-    const older=overview.rows.filter(row=>row.kind==='due'&&row.amount>0&&row.date&&row.date.slice(0,7)<financingMonth);
+    const older=overview.rows.filter(row=>(row.kind==='due'||row.kind==='own-due')&&row.amount>0&&row.date&&row.date.slice(0,7)<financingMonth);
     const sum=rows=>roundMoney(rows.reduce((n,row)=>n+Number(row.amount||0),0));
     const personIds=new Set(records.filter(f=>F.isMonthly(f)).map(f=>f.id));
     const split=rows=>({cards:rows.filter(row=>!personIds.has(row.financingId)),people:rows.filter(row=>personIds.has(row.financingId))});
@@ -721,9 +724,11 @@
       const partiallyPaid=!fullyPaid&&row.paidAmount>0.005;
       const paymentState=fullyPaid?'paid':partiallyPaid?'partial':'pending';
       const paymentLabel=fullyPaid?'Pagada':partiallyPaid?'Pago parcial':'Pendiente';
-      const paymentHistory=row.paidAmount>0.005?data.cardPayments.filter(payment=>payment.financingId===row.financingId).sort((a,b)=>a.date.localeCompare(b.date)).map(payment=>`<small class="financing-month-payment-history">Pago realizado · ${formatDate(payment.date,{day:'numeric',month:'short',year:'numeric'})} · ${money(payment.amount)}</small>`).join(''):'';
+      const paymentHistory=row.paidAmount>0.005?(row.source==='own'?(data.ownFinancings.find(financing=>financing.id===row.financingId)?.installments.find(item=>item.id===row.installmentId)?.payments||[]).filter(payment=>payment.status!=='Anulado').map(payment=>`<small class="financing-month-payment-history">Pago realizado · ${formatDate(payment.date,{day:'numeric',month:'short',year:'numeric'})} · ${money(payment.amount)}</small>`).join(''):data.cardPayments.filter(payment=>payment.financingId===row.financingId).sort((a,b)=>a.date.localeCompare(b.date)).map(payment=>`<small class="financing-month-payment-history">Pago realizado · ${formatDate(payment.date,{day:'numeric',month:'short',year:'numeric'})} · ${money(payment.amount)}</small>`).join('')):'';
       const details=`${row.number?`Cuota ${row.number} de ${row.count} · `:'Vencimiento · '}${row.date?`Vence ${formatDate(row.date,{day:'numeric',month:'short'})}`:'Sin fecha de pago'}${row.paidAmount>0?` · Pagado ${money(row.paidAmount)}`:''}${fullyPaid?' · Completo':''}`;
-      return `<button type="button" class="card financing-month-row ${fullyPaid?'financing-month-paid':partiallyPaid?'financing-month-partial':''}" data-action="financing-detail" data-id="${escapeHtml(row.financingId)}"><span class="financing-month-concept"><strong>${escapeHtml(row.label)}</strong>${financingDescriptionPreview(records.find(financing=>financing.id===row.financingId))}<small>${details}</small><span class="badge ${paymentState} financing-month-status">${paymentLabel}</span>${paymentHistory}${row.amount>0&&row.date&&row.date<todayKey()?'<small class="movement-out">Vencimiento pasado</small>':''}</span><span class="financing-month-amount"><b>${fullyPaid?`Pagado ${money(row.paidAmount)}`:`Pendiente ${money(row.amount)}`}</b><small>Ver detalle ›</small></span></button>`;
+      const action=row.source==='own'?'own-financing-detail':'financing-detail';
+      const ownLabel=row.source==='own'?`<small>${escapeHtml(row.description)}${row.linked?' · Vinculada a Tarjetas':''}</small>`:financingDescriptionPreview(records.find(financing=>financing.id===row.financingId));
+      return `<button type="button" class="card financing-month-row ${fullyPaid?'financing-month-paid':partiallyPaid?'financing-month-partial':''}" data-action="${action}" data-id="${escapeHtml(row.financingId)}"><span class="financing-month-concept"><strong>${escapeHtml(row.label)}</strong>${ownLabel}<small>${details}</small><span class="badge ${paymentState} financing-month-status">${paymentLabel}</span>${paymentHistory}${row.amount>0&&row.date&&row.date<todayKey()?'<small class="movement-out">Vencimiento pasado</small>':''}</span><span class="financing-month-amount"><b>${fullyPaid?`Pagado ${money(row.paidAmount)}`:`Pendiente ${money(row.amount)}`}</b><small>Ver detalle ›</small></span></button>`;
     }).join('');
     const renderEntities=rows=>{
       const entities=new Map();
