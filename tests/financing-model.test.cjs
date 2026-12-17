@@ -45,3 +45,18 @@ test('cuotas normales recibidas: un mes con o sin interés y reparto exacto del 
  assert.equal(paid[0].remaining,0);assert.equal(paid[1].remaining,26.67);
  assert.equal(F.totals({...f,monthCount:3}).total,130000);
 });
+
+test('cuotas recibidas con importes definidos: 12 importes propios y el interés sale de la diferencia',()=>{
+ const custom={repaymentMode:'custom-installments',card:'Prestamista de prueba',receivedAmount:120000,receivedDate:'2026-12-17',customInstallments:Array.from({length:12},(_,index)=>({amount:index===11?23000:10000,date:`2027-${String(index+1).padStart(2,'0')}-17`})),paid:0};
+ assert.equal(F.isCustomInstallments(custom),true);assert.equal(F.isMonthly(custom),true);assert.equal(F.isInstallments(custom),false);assert.equal(F.valid(custom),true);
+ const result=F.totals(custom),rows=F.schedule(custom);
+ assert.deepEqual(result,{interest:13000,total:133000,monthlyInterest:0});assert.equal(rows.length,12);assert.deepEqual(rows.map(row=>row.amount),custom.customInstallments.map(row=>row.amount));assert.equal(rows[11].date,'2027-12-17');
+ const paid=F.schedule({...custom,paid:10500});assert.equal(paid[0].remaining,0);assert.equal(paid[1].paid,500);assert.equal(paid[1].remaining,9500);
+});
+
+test('las cuotas recibidas definidas requieren fechas ordenadas y no pueden sumar menos que el capital',()=>{
+ const custom={repaymentMode:'custom-installments',card:'Prestamista de prueba',receivedAmount:1000,receivedDate:'2026-12-17',customInstallments:[{amount:500,date:'2027-01-17'},{amount:500,date:'2027-02-17'}],paid:0};
+ assert.equal(F.valid(custom),true);assert.equal(F.valid({...custom,customInstallments:[{amount:400,date:'2027-01-17'},{amount:500,date:'2027-02-17'}]}),false);
+ assert.equal(F.valid({...custom,customInstallments:[{amount:500,date:'2027-02-17'},{amount:500,date:'2027-01-17'}]}),false);
+ assert.equal(F.valid({...custom,customInstallments:[{amount:500,date:'2027-01-17'},{amount:500,date:'2027-01-17'}]}),false);
+});

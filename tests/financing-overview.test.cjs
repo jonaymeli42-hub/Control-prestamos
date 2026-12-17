@@ -20,6 +20,11 @@ test('fully paid monthly dues remain visible by due month and do not inflate wha
  const paidOctober={...bullet,paid:500000},report=build([paidOctober],'2026-12-19',F),october=report.months.find(g=>g.month==='2026-10');
  assert.ok(october);assert.equal(october.total,0);assert.equal(october.items.length,1);assert.equal(october.items[0].kind,'due');assert.equal(october.items[0].paidAmount,500000);assert.equal(october.items[0].amount,0);assert.equal(report.total,6000000);
 });
+test('custom received installments are included in monthly summaries at their saved amounts and dates',()=>{
+ const custom={id:'custom',card:'Prestamista definido',repaymentMode:'custom-installments',receivedAmount:7000,receivedDate:'2026-12-17',monthCount:12,interestValue:0,totalToRepay:7800,paid:0,received:true,customInstallments:Array.from({length:12},(_,index)=>({amount:(index+1)*100,date:`2027-${String(index+1).padStart(2,'0')}-17`}))};
+ const report=build([custom],'2026-12-19',F);
+ assert.equal(report.rows.length,12);assert.equal(report.total,7800);assert.equal(report.months.find(group=>group.month==='2027-01').total,100);assert.equal(report.months.find(group=>group.month==='2027-12').items[0].amount,1200);
+});
 test('undoing a partial payment restores the correct month and totals keep centavos',()=>{
  const paid=build([installments],'2026-10-19',F),undone=build([{...installments,paid:0}],'2026-10-19',F);
  assert.equal(paid.total,60000);assert.equal(undone.total,100000);assert.equal(undone.months.find(g=>g.month==='2026-10').total,33333.34);

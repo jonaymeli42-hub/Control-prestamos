@@ -826,7 +826,7 @@
     const balance = financingBalance(financing);
     const status = financing.received === false ? 'Programada' : balance <= 0.005 ? 'Pagada' : financing.paid > 0 ? 'Parcial' : 'Pendiente';
     const badgeClass = status === 'Pagada' ? 'paid' : status === 'Parcial' ? 'partial' : 'pending';
-    return `<article class="card" data-action="financing-detail" data-id="${escapeHtml(financing.id)}"><div class="row-top"><div><div class="person">${escapeHtml(financing.card)}</div><div class="subtle">${financing.historical ? 'Histórica · recibida' : financing.received === false ? 'Recibir' : 'Recibido'} ${formatDate(financing.receivedDate, { day: 'numeric', month: 'short', year: 'numeric' })}</div></div><span class="badge ${badgeClass}">${status}</span></div>${financingDescriptionPreview(financing)}<div class="inline-details"><span>Recibido <b>${money(financing.receivedAmount)}</b></span><span>Devolver <b>${money(financing.totalToRepay)}</b></span><span>Pagado <b>${money(financing.paid)}</b></span><span>Saldo <b>${money(balance)}</b></span></div>${F.isMonthly(financing) ? `<div class="subtle">${F.isInstallments(financing)?'Cuotas normales':'Interés mensual + capital final'} · ${financing.monthCount} meses · ${formatInterestPercent(financing.interestValue)}% mensual</div>` : ''}${financing.nextPaymentDate && balance > 0 ? `<div class="subtle" style="margin-top:9px">Próximo pago previsto: ${formatDate(financing.nextPaymentDate)}</div>` : ''}</article>`;
+    return `<article class="card" data-action="financing-detail" data-id="${escapeHtml(financing.id)}"><div class="row-top"><div><div class="person">${escapeHtml(financing.card)}</div><div class="subtle">${financing.historical ? 'Histórica · recibida' : financing.received === false ? 'Recibir' : 'Recibido'} ${formatDate(financing.receivedDate, { day: 'numeric', month: 'short', year: 'numeric' })}</div></div><span class="badge ${badgeClass}">${status}</span></div>${financingDescriptionPreview(financing)}<div class="inline-details"><span>Recibido <b>${money(financing.receivedAmount)}</b></span><span>Devolver <b>${money(financing.totalToRepay)}</b></span><span>Pagado <b>${money(financing.paid)}</b></span><span>Saldo <b>${money(balance)}</b></span></div>${F.isMonthly(financing) ? `<div class="subtle">${F.isCustomInstallments(financing)?'Cuotas con importes definidos':F.isInstallments(financing)?'Cuotas normales':'Interés mensual + capital final'} · ${financing.monthCount} ${F.isCustomInstallments(financing)?'cuotas':'meses'}${F.isCustomInstallments(financing)?` · Interés total ${money(financing.charges)}`:` · ${formatInterestPercent(financing.interestValue)}% mensual`}</div>` : ''}${financing.nextPaymentDate && balance > 0 ? `<div class="subtle" style="margin-top:9px">Próximo pago previsto: ${formatDate(financing.nextPaymentDate)}</div>` : ''}</article>`;
   }
 
   function openOwnFinancingForm(financingId='') {
@@ -917,7 +917,22 @@
     const interestType = existing?.interestType || 'amount';
     const interestValue = existing ? (existing.interestValue ?? existing.charges ?? 0) : 0;
     const monthly = F.isMonthly(existing);
-    const body = `<form id="financing-form" data-financing-id="${escapeHtml(financingId)}"><div class="form-grid"><div class="field full-span"><label for="financing-mode">Modalidad</label><select id="financing-mode" name="repaymentMode"><option value="single" ${!monthly?'selected':''}>Financiación de tarjeta / cargos únicos</option><option value="monthly-bullet" ${existing?.repaymentMode==='monthly-bullet'?'selected':''}>Interés mensual + capital final (recibida)</option><option value="installments" ${F.isInstallments(existing)?'selected':''}>Cuotas normales (recibida)</option></select></div><div class="field" id="financing-card-field"><label for="financing-card">Tarjeta</label><select id="financing-card" name="card" required>${cardOptions.map(card => `<option value="${escapeHtml(card)}" ${card === existing?.card ? 'selected' : ''}>${escapeHtml(card)}</option>`).join('')}</select></div><div class="field" id="financing-lender-field"><label for="financing-lender">Persona que me presta</label><input id="financing-lender" name="lender" maxlength="100" value="${escapeHtml(monthly?existing.card:'')}" placeholder="Nombre de tu amigo"></div><div class="field"><label for="financing-date">Fecha en que recibí el dinero</label><input id="financing-date" name="receivedDate" type="date" value="${escapeHtml(existing?.receivedDate || todayKey())}" required></div><div class="field"><label for="financing-amount">Monto recibido</label><input id="financing-amount" name="receivedAmount" type="text" data-money-input inputmode="numeric" value="${existing ? formatIntegerInput(existing.receivedAmount) : ''}" required></div><div class="field"><label for="financing-interest-type" id="financing-interest-label">Intereses / cargos</label><select id="financing-interest-type" name="interestType"><option value="amount" ${interestType === 'amount' ? 'selected' : ''}>Importe ($)</option><option value="percent" ${interestType === 'percent' ? 'selected' : ''}>Porcentaje (%)</option></select><input id="financing-interest-value" name="interestValue" type="text" ${interestType === 'percent' ? 'inputmode="decimal"' : 'data-money-input inputmode="numeric"'} value="${escapeHtml(interestType === 'percent' ? formatInterestPercent(interestValue) : interestValue)}" required><span class="field-help" id="financing-interest-preview"></span></div><div class="field" id="financing-single-date-field"><label for="financing-next-date">Próxima fecha de pago prevista (opcional)</label><input id="financing-next-date" name="nextPaymentDate" type="date" value="${escapeHtml(existing?.nextPaymentDate || '')}"></div><div class="field" id="financing-month-count-field"><label for="financing-month-count">Cantidad de meses</label><input id="financing-month-count" name="monthCount" type="number" min="1" max="240" step="1" value="${monthly?existing.monthCount:1}"></div><div class="field" id="financing-first-due-field"><label for="financing-first-due">Primer vencimiento</label><input id="financing-first-due" name="firstDueDate" type="date" value="${monthly?existing.firstDueDate:F.nextMonthDate(existing?.receivedDate || todayKey())}"></div>${financingLinkFields(existing)}<div class="field full-span"><label for="financing-description">Descripción (opcional)</label><textarea id="financing-description" name="description" maxlength="1000" placeholder="Por ejemplo: para qué recibiste esta financiación o alguna aclaración">${escapeHtml(existing?.description || '')}</textarea></div><div class="field full-span historical-toggle"><label for="financing-historical"><input id="financing-historical" name="historical" type="checkbox" ${existing?.historical ? 'checked' : ''}> Financiación histórica</label><span class="field-help">No suma el dinero recibido al saldo actual; la deuda pendiente sí queda contabilizada.</span></div></div><div class="card kv-list financing-preview"><div class="kv"><span>Intereses / cargos</span><b id="financing-charges-preview">${money(existing?.charges || 0)}</b></div><div class="kv"><span>Total a devolver</span><b id="financing-total-preview">${money(existing?.totalToRepay || 0)}</b></div></div><div id="financing-schedule-preview" class="section"></div><div class="form-actions"><button type="button" class="secondary-button" data-action="close-modal">Cancelar</button><button class="primary-button" type="submit">${existing ? 'Guardar cambios' : 'Guardar financiación'}</button></div></form>`;
+    const existingCustomRows=F.isCustomInstallments(existing)?existing.customInstallments:[];
+    const body = `<form id="financing-form" data-financing-id="${escapeHtml(financingId)}"><div class="form-grid">
+      <div class="field full-span"><label for="financing-mode">Modalidad</label><select id="financing-mode" name="repaymentMode"><option value="single" ${!monthly?'selected':''}>Financiación de tarjeta / cargos únicos</option><option value="monthly-bullet" ${existing?.repaymentMode==='monthly-bullet'?'selected':''}>Interés mensual + capital final (recibida)</option><option value="installments" ${F.isInstallments(existing)?'selected':''}>Cuotas normales (recibida)</option><option value="custom-installments" ${F.isCustomInstallments(existing)?'selected':''}>Cuotas con importes definidos (recibida)</option></select></div>
+      <div class="field" id="financing-card-field"><label for="financing-card">Tarjeta</label><select id="financing-card" name="card" required>${cardOptions.map(card => `<option value="${escapeHtml(card)}" ${card === existing?.card ? 'selected' : ''}>${escapeHtml(card)}</option>`).join('')}</select></div>
+      <div class="field" id="financing-lender-field"><label for="financing-lender">Persona que me presta</label><input id="financing-lender" name="lender" maxlength="100" value="${escapeHtml(monthly?existing.card:'')}" placeholder="Nombre de tu amigo"></div>
+      <div class="field"><label for="financing-date">Fecha en que recibí el dinero</label><input id="financing-date" name="receivedDate" type="date" value="${escapeHtml(existing?.receivedDate || todayKey())}" required></div>
+      <div class="field"><label for="financing-amount">Monto recibido</label><input id="financing-amount" name="receivedAmount" type="text" data-money-input inputmode="numeric" value="${existing ? formatIntegerInput(existing.receivedAmount) : ''}" required></div>
+      <div class="field" id="financing-interest-field"><label for="financing-interest-type" id="financing-interest-label">Intereses / cargos</label><select id="financing-interest-type" name="interestType"><option value="amount" ${interestType === 'amount' ? 'selected' : ''}>Importe ($)</option><option value="percent" ${interestType === 'percent' ? 'selected' : ''}>Porcentaje (%)</option></select><input id="financing-interest-value" name="interestValue" type="text" ${interestType === 'percent' ? 'inputmode="decimal"' : 'data-money-input inputmode="numeric"'} value="${escapeHtml(interestType === 'percent' ? formatInterestPercent(interestValue) : interestValue)}" required><span class="field-help" id="financing-interest-preview"></span></div>
+      <div class="field" id="financing-single-date-field"><label for="financing-next-date">Próxima fecha de pago prevista (opcional)</label><input id="financing-next-date" name="nextPaymentDate" type="date" value="${escapeHtml(existing?.nextPaymentDate || '')}"></div>
+      <div class="field" id="financing-month-count-field"><label for="financing-month-count">Cantidad de meses</label><input id="financing-month-count" name="monthCount" type="number" min="1" max="240" step="1" value="${monthly?existing.monthCount:1}"></div>
+      <div class="field" id="financing-first-due-field"><label for="financing-first-due">Primer vencimiento</label><input id="financing-first-due" name="firstDueDate" type="date" value="${monthly?existing.firstDueDate:F.nextMonthDate(existing?.receivedDate || todayKey())}"></div>
+      <div class="field full-span" id="financing-custom-installments-field" hidden><p class="field-help">Ingresá el importe y el vencimiento de cada cuota. El interés total será la suma de las cuotas menos el capital recibido.</p><div id="financing-custom-installments"></div><p id="financing-custom-total" class="field-help"></p></div>
+      ${financingLinkFields(existing)}
+      <div class="field full-span"><label for="financing-description">Descripción (opcional)</label><textarea id="financing-description" name="description" maxlength="1000" placeholder="Por ejemplo: para qué recibiste esta financiación o alguna aclaración">${escapeHtml(existing?.description || '')}</textarea></div>
+      <div class="field full-span historical-toggle"><label for="financing-historical"><input id="financing-historical" name="historical" type="checkbox" ${existing?.historical ? 'checked' : ''}> Financiación histórica</label><span class="field-help">No suma el dinero recibido al saldo actual; la deuda pendiente sí queda contabilizada.</span></div>
+      </div><div class="card kv-list financing-preview"><div class="kv"><span>Intereses / cargos</span><b id="financing-charges-preview">${money(existing?.charges || 0)}</b></div><div class="kv"><span>Total a devolver</span><b id="financing-total-preview">${money(existing?.totalToRepay || 0)}</b></div></div><div id="financing-schedule-preview" class="section"></div><div class="form-actions"><button type="button" class="secondary-button" data-action="close-modal">Cancelar</button><button class="primary-button" type="submit">${existing ? 'Guardar cambios' : 'Guardar financiación'}</button></div></form>`;
     openModal(existing ? 'Editar financiación' : 'Nueva financiación', existing ? existing.card : 'Registrá cuánto recibiste y cuánto debés devolver.', body);
     const form = modalRoot.querySelector('#financing-form');
     form.addEventListener('submit', saveFinancing);
@@ -929,12 +944,34 @@
     let firstDueManual=!!existing;
     const suggestFirstDue=()=>{if(!firstDueManual) firstDue.value=F.nextMonthDate(form.elements.receivedDate.value);};
     ['input','change'].forEach(event=>firstDue.addEventListener(event,()=>{firstDueManual=true;}));
-    form.elements.receivedDate.addEventListener('input',suggestFirstDue);
-    form.elements.receivedDate.addEventListener('change',()=>{suggestFirstDue();preview();});
+    form.elements.receivedDate.addEventListener('input',()=>{suggestFirstDue();if(mode.value==='custom-installments')renderCustomRows();preview();});
+    form.elements.receivedDate.addEventListener('change',()=>{suggestFirstDue();if(mode.value==='custom-installments')renderCustomRows();preview();});
+    const customRowsRoot=form.querySelector('#financing-custom-installments'),customField=form.querySelector('#financing-custom-installments-field');
+    const renderCustomRows=()=>{
+      const current=[...customRowsRoot.querySelectorAll('[data-financing-custom-row]')].map(row=>({amount:row.querySelector('[data-financing-custom-amount]').value,date:row.querySelector('[data-financing-custom-date]').value}));
+      const count=Math.max(1,Math.min(240,Number(form.elements.monthCount.value)||1)),paidRows=existing?F.schedule(existing):[];
+      const startDate=firstDue.value||F.nextMonthDate(form.elements.receivedDate.value),dateAt=index=>{const[y,m,d]=startDate.split('-').map(Number);if(!y||!m||!d)return '';const target=new Date(y,m-1+index,1),day=Math.min(d,new Date(target.getFullYear(),target.getMonth()+1,0).getDate());return dateKey(new Date(target.getFullYear(),target.getMonth(),day));};
+      customRowsRoot.innerHTML=Array.from({length:count},(_,index)=>{
+        const old=existingCustomRows[index],prior=current[index],date=prior?.date||old?.date||dateAt(index),amount=prior?.amount??(old?String(old.amount):''),locked=Number(paidRows[index]?.paid)>0.005;
+        return `<div class="historical-installment-row" data-financing-custom-row><strong>Cuota ${index+1}</strong><label class="field">Importe ($)<input type="number" min="0.01" step="0.01" inputmode="decimal" data-financing-custom-amount value="${escapeHtml(amount)}" required ${locked?'readonly':''}></label><label class="field">Vencimiento<input type="date" data-financing-custom-date value="${escapeHtml(date)}" required ${locked?'readonly':''}></label>${locked?'<small>Con pagos registrados; se conserva su importe y vencimiento.</small>':''}</div>`;
+      }).join('');
+    };
     const preview = () => {
       const base = parseMoney(amount.value);
       const rate = parseInterestPercent(value.value);
       const interest = type.value === 'percent' ? (Number.isFinite(rate) ? roundMoney(base * Math.max(0, rate) / 100) : NaN) : parseMoney(value.value);
+      if(mode.value==='custom-installments'){
+        const customInstallments=[...customRowsRoot.querySelectorAll('[data-financing-custom-row]')].map(row=>({amount:Number(row.querySelector('[data-financing-custom-amount]').value),date:String(row.querySelector('[data-financing-custom-date]').value)}));
+        const total=roundMoney(customInstallments.reduce((sum,row)=>sum+(Number.isFinite(row.amount)?row.amount:0),0)),canCalculateInterest=Number.isFinite(base)&&customInstallments.every(row=>Number.isFinite(row.amount)&&row.amount>0)&&total>=base,customInterest=canCalculateInterest?roundMoney(total-base):0,interestLabel=canCalculateInterest?money(customInterest):'Pendiente';
+        const candidate={repaymentMode:mode.value,card:form.elements.lender.value.trim()||'Persona',receivedAmount:base,receivedDate:form.elements.receivedDate.value,customInstallments,monthCount:customInstallments.length,firstDueDate:customInstallments[0]?.date||'',interestValue:0,paid:0};
+        form.querySelector('#financing-custom-total').textContent=`Total de cuotas: ${money(total)} · Interés total: ${interestLabel}`;
+        form.querySelector('#financing-interest-preview').textContent=`Interés total: ${interestLabel}`;
+        form.querySelector('#financing-charges-preview').textContent=canCalculateInterest?money(customInterest):'—';
+        form.querySelector('#financing-total-preview').textContent=money(total);
+        const rows=F.valid(candidate)?F.schedule(candidate):[];
+        modalRoot.querySelector('#financing-schedule-preview').innerHTML=rows.length?`<p class="subtle">El interés total se calcula como las cuotas sumadas menos el capital recibido.</p>${renderReceivedSchedule(candidate)}`:'<p class="subtle">Completá el capital y el importe y vencimiento de cada cuota. El total de cuotas no puede ser menor que el capital recibido.</p>';
+        return;
+      }
       if (['monthly-bullet','installments'].includes(mode.value)) {
         const candidate = {repaymentMode:mode.value,card:form.elements.lender.value.trim() || 'Persona',receivedAmount:base,receivedDate:form.elements.receivedDate.value,firstDueDate:form.elements.firstDueDate.value,monthCount:Number(form.elements.monthCount.value),interestValue:rate,paid:0};
         const sums = F.totals(candidate), rows = F.schedule(candidate);
@@ -965,13 +1002,16 @@
     });
     type.dataset.previous = type.value;
     const modeFields = () => {
-      const monthly = ['monthly-bullet','installments'].includes(mode.value);
+      const monthly = ['monthly-bullet','installments','custom-installments'].includes(mode.value),custom=mode.value==='custom-installments';
       if(monthly)suggestFirstDue();
-      for (const [selector,visible] of [['#financing-card-field',!monthly],['#financing-lender-field',monthly],['#financing-single-date-field',!monthly],['#financing-month-count-field',monthly],['#financing-first-due-field',monthly]]) {const node=form.querySelector(selector);node.hidden=!visible;node.querySelectorAll('input,select').forEach(input=>input.disabled=!visible);}
-      form.elements.lender.required=monthly;form.elements.firstDueDate.required=monthly;form.elements.monthCount.required=monthly;
+      for (const [selector,visible] of [['#financing-card-field',!monthly],['#financing-lender-field',monthly],['#financing-single-date-field',!monthly],['#financing-month-count-field',monthly],['#financing-first-due-field',monthly&&!custom]]) {const node=form.querySelector(selector);node.hidden=!visible;node.querySelectorAll('input,select').forEach(input=>input.disabled=!visible);}
+      customField.hidden=!custom;form.elements.lender.required=monthly;form.elements.firstDueDate.required=monthly&&!custom;form.elements.monthCount.required=monthly;form.elements.firstDueDate.disabled=!monthly||custom;
+      form.querySelector('#financing-month-count-field label').textContent=custom?'Cantidad de cuotas':'Cantidad de meses';
       type.hidden=monthly;type.disabled=monthly;
       if(monthly){type.value='percent';type.dataset.previous='percent';value.inputMode='decimal';value.removeAttribute('data-money-input');}
       else {value.inputMode=type.value==='percent'?'decimal':'numeric';value.toggleAttribute('data-money-input',type.value==='amount');}
+      form.querySelector('#financing-interest-field').hidden=custom;value.disabled=custom;value.required=!custom;
+      if(custom)renderCustomRows();
       const label=form.querySelector('#financing-interest-label');label.textContent=monthly?'Tasa mensual (%)':'Intereses / cargos';label.htmlFor=monthly?'financing-interest-value':'financing-interest-type';preview();
     };
     let initialCardSelection=true;
@@ -986,12 +1026,15 @@
     form.elements.linkCard.addEventListener('change',linkFields);
     mode.addEventListener('change',linkFields);linkFields();
     mode.addEventListener('change',modeFields);
-    [value, amount,form.elements.monthCount,form.elements.firstDueDate,form.elements.receivedDate].forEach(input => input.addEventListener('input', preview));
+    [value, amount,form.elements.receivedDate].forEach(input => input.addEventListener('input', preview));
+    form.elements.monthCount.addEventListener('input',()=>{if(mode.value==='custom-installments')renderCustomRows();preview();});
+    form.elements.firstDueDate.addEventListener('input',()=>{if(mode.value==='custom-installments')renderCustomRows();preview();});
+    customRowsRoot.addEventListener('input',preview);
     modeFields();
   }
 
   function renderReceivedSchedule(financing) {
-    return `<div class="list financing-due-list">${F.schedule(financing).map(row => `<article class="card"><div class="row-top"><b>${F.isInstallments(financing)?'Cuota':'Mes'} ${row.number} · ${formatDate(row.date)}</b><strong>${money(row.amount)}</strong></div><div class="subtle">Interés ${money(row.interest)}${row.capital ? ` + capital ${money(row.capital)}` : ''}</div><div class="subtle">${row.remaining <= 0.005 ? 'Pagado' : `Pendiente ${money(row.remaining)}`}</div></article>`).join('')}</div>`;
+    return `<div class="list financing-due-list">${F.schedule(financing).map(row => `<article class="card"><div class="row-top"><b>${F.isInstallments(financing)||F.isCustomInstallments(financing)?'Cuota':'Mes'} ${row.number} · ${formatDate(row.date)}</b><strong>${money(row.amount)}</strong></div>${F.isCustomInstallments(financing)?'':`<div class="subtle">Interés ${money(row.interest)}${row.capital ? ` + capital ${money(row.capital)}` : ''}</div>`}<div class="subtle">${row.remaining <= 0.005 ? 'Pagado' : `Pendiente ${money(row.remaining)}`}</div></article>`).join('')}</div>`;
   }
 
   function saveMonthlyFinancing(form,values,existing) {
@@ -1009,6 +1052,24 @@
     persist();closeModal();page='cards';render();showToast('Financiación recibida guardada con sus vencimientos mensuales.');
   }
 
+  function saveCustomFinancing(form,values,existing) {
+    const customInstallments=[...form.querySelectorAll('[data-financing-custom-row]')].map(row=>({amount:Number(row.querySelector('[data-financing-custom-amount]').value),date:String(row.querySelector('[data-financing-custom-date]').value)}));
+    const candidate={...(existing||{}),repaymentMode:'custom-installments',card:String(values.get('lender')||'').trim(),description:String(values.get('description')||'').trim(),receivedAmount:parseMoney(values.get('receivedAmount')),receivedDate:String(values.get('receivedDate')),customInstallments,monthCount:customInstallments.length,firstDueDate:customInstallments[0]?.date||'',interestType:'amount',interestValue:0,paid:Number(existing?.paid)||0};
+    if(!F.valid(candidate)){showToast('Revisá el capital y que cada cuota tenga un importe válido y un vencimiento posterior al anterior. El total no puede ser menor que el capital.');return;}
+    const sums=F.totals(candidate),oldRows=existing&&F.isCustomInstallments(existing)?F.schedule(existing):[];
+    if(existing?.paid>sums.total+0.005){showToast('El total a devolver no puede ser menor que los pagos ya registrados.');return;}
+    for(let index=0;index<oldRows.length;index++)if(oldRows[index].paid>0.005&&(Number(existing.customInstallments[index]?.amount)!==Number(customInstallments[index]?.amount)||existing.customInstallments[index]?.date!==customInstallments[index]?.date)){showToast(`La cuota ${index+1} tiene pagos registrados; se conservan su importe y vencimiento.`);return;}
+    const changed=existing&&(['repaymentMode','receivedAmount','receivedDate'].some(key=>existing[key]!==candidate[key])||JSON.stringify(existing.customInstallments||[])!==JSON.stringify(customInstallments));
+    if(existing?.paid>0&&changed&&!confirm('Se actualizará el cronograma y se conservarán los pagos registrados, aplicándolos a las cuotas más antiguas. ¿Continuar?'))return;
+    const before=structuredClone(data),financing=existing||{id:id(),paid:0,legacyPaid:0,createdAt:new Date().toISOString(),payments:[]},historical=values.get('historical')==='on';
+    Object.assign(financing,candidate,{charges:sums.interest,totalToRepay:sums.total,historical,received:historical||financing.paid>0||candidate.receivedDate<=todayKey()});
+    syncFinancingPaid(financing);
+    if(!existing)data.cardFinancings.unshift(financing);
+    syncFinancingReceiptMovement(financing);
+    try{persist();}catch(error){data=before;showToast('No se guardó: '+error.message);return;}
+    closeModal();page='cards';render();showToast(existing?'Financiación actualizada con sus cuotas definidas.':'Financiación recibida guardada con sus cuotas definidas.');
+  }
+
   function saveFinancing(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1018,6 +1079,7 @@
     const existing = data.cardFinancings.find(item => item.id === form.dataset.financingId);
     if (existing) syncFinancingPaid(existing);
     if(existing?.cardLink&&values.get('repaymentMode')!=='single'){showToast('Primero desmarcá la vinculación y guardá antes de cambiar la modalidad.');return;}
+    if(values.get('repaymentMode')==='custom-installments'){saveCustomFinancing(form,values,existing);return;}
     if (['monthly-bullet','installments'].includes(values.get('repaymentMode'))) { saveMonthlyFinancing(form,values,existing); return; }
     const receivedAmount = parseMoney(values.get('receivedAmount'));
     const interestType = String(values.get('interestType')) === 'percent' ? 'percent' : 'amount';
@@ -1257,8 +1319,10 @@
         return '<div class="manual-installment-row" data-manual-installment-row><strong>Cuota '+(index+1)+'</strong><label class="field">Importe ($)<input type="number" min="0.01" step="0.01" inputmode="decimal" data-manual-amount value="'+escapeHtml(amount)+'" required '+(locked?'readonly':'')+'></label><label class="field">Vencimiento<input type="date" data-manual-date value="'+escapeHtml(dueDate)+'" required '+(locked?'readonly':'')+'></label>'+(locked?'<small>Pagada parcialmente o completa; se conserva su historial.</small>':'')+'</div>';
       }).join('');
       updateManualTotal();
+      const manual=form.elements.mode.value===MANUAL_LOAN_MODE;
+      manualRowsRoot.querySelectorAll('input').forEach(input=>{input.disabled=!manual;});
     };
-    const updateLoanMode=()=>{const manual=form.elements.mode.value===MANUAL_LOAN_MODE;manualField.hidden=!manual;rateField.hidden=manual;rateInput.disabled=manual;rateInput.required=!manual;if(manual)rateInput.value='0';firstDueField.hidden=manual;firstDueInput.disabled=manual;firstDueInput.required=!manual;renderManualRows();manualRowsRoot.querySelectorAll('input').forEach(input=>{input.disabled=!manual;});};
+    const updateLoanMode=()=>{const manual=form.elements.mode.value===MANUAL_LOAN_MODE;manualField.hidden=!manual;rateField.hidden=manual;rateInput.disabled=manual;rateInput.required=!manual;if(manual)rateInput.value='0';firstDueField.hidden=manual;firstDueInput.disabled=manual;firstDueInput.required=!manual;renderManualRows();};
     form.elements.mode.addEventListener('change',updateLoanMode);
     form.elements.count.addEventListener('input',renderManualRows);
     manualRowsRoot.addEventListener('input',updateManualTotal);
